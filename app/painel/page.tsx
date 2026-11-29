@@ -383,6 +383,9 @@ export default function Page() {
   const [pDob, setPDob] = useState("");
   const [pGender, setPGender] = useState("");
   const [pPhone, setPPhone] = useState("");
+  const [pPhone2, setPPhone2] = useState("");
+  const [pPhoneMother, setPPhoneMother] = useState("");
+  const [pPhoneFather, setPPhoneFather] = useState("");
   const [pEmail, setPEmail] = useState("");
   const [pAllergies, setPAllergies] = useState("");
   const [pHypertension, setPHypertension] = useState(false);
@@ -997,6 +1000,9 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
       setPDob(patientObj.dob);
       setPGender(patientObj.gender);
       setPPhone(patientObj.phone);
+      setPPhone2(patientObj.phone2 || "");
+      setPPhoneMother(patientObj.phoneMother || "");
+      setPPhoneFather(patientObj.phoneFather || "");
       setPEmail(patientObj.email);
       setPAllergies(patientObj.medicalHistory.allergies);
       setPHypertension(patientObj.medicalHistory.hypertension);
@@ -1010,6 +1016,9 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
       setPDob("");
       setPGender("");
       setPPhone("");
+      setPPhone2("");
+      setPPhoneMother("");
+      setPPhoneFather("");
       setPEmail("");
       setPAllergies("");
       setPHypertension(false);
@@ -1103,11 +1112,33 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
     if (modoDemoAtivo()) {
       const updatedList = editingPatient
         ? patients.map(p => p.id === editingPatient.id
-            ? { ...p, name: pName.trim(), cpf: pCpf.trim(), dob: pDob, gender: pGender, phone: pPhone.trim(), email: pEmail.trim(), medicalHistory }
+            ? {
+                ...p,
+                name: pName.trim(),
+                cpf: pCpf.trim(),
+                dob: pDob,
+                gender: pGender,
+                phone: pPhone.trim(),
+                phone2: pPhone2.trim(),
+                phoneMother: pPhoneMother.trim(),
+                phoneFather: pPhoneFather.trim(),
+                email: pEmail.trim(),
+                medicalHistory,
+              }
             : p)
         : [...patients, {
-            id: "p_" + Date.now(), name: pName.trim(), cpf: pCpf.trim(), dob: pDob,
-            gender: pGender, phone: pPhone.trim(), email: pEmail.trim(), medicalHistory, clinicalNotes: "",
+            id: "p_" + Date.now(),
+            name: pName.trim(),
+            cpf: pCpf.trim(),
+            dob: pDob,
+            gender: pGender,
+            phone: pPhone.trim(),
+            phone2: pPhone2.trim(),
+            phoneMother: pPhoneMother.trim(),
+            phoneFather: pPhoneFather.trim(),
+            email: pEmail.trim(),
+            medicalHistory,
+            clinicalNotes: "",
           }];
       setPatients(updatedList);
       safeStorage.setItem("of_patients", JSON.stringify(updatedList));
@@ -1119,8 +1150,16 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
     if (editingPatient) {
       const res = await atualizarPaciente({
         ...editingPatient,
-        name: pName.trim(), cpf: pCpf.trim(), dob: pDob, gender: pGender,
-        phone: pPhone.trim(), email: pEmail.trim(), medicalHistory,
+        name: pName.trim(),
+        cpf: pCpf.trim(),
+        dob: pDob,
+        gender: pGender,
+        phone: pPhone.trim(),
+        phone2: pPhone2.trim(),
+        phoneMother: pPhoneMother.trim(),
+        phoneFather: pPhoneFather.trim(),
+        email: pEmail.trim(),
+        medicalHistory,
       });
       if (!res.ok || !res.paciente) {
         triggerAlert("Pacientes", res.mensagem ?? "Não foi possível salvar a ficha.");
@@ -1132,8 +1171,17 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
       }
     } else {
       const res = await criarPaciente({
-        name: pName.trim(), cpf: pCpf.trim(), dob: pDob, gender: pGender,
-        phone: pPhone.trim(), email: pEmail.trim(), medicalHistory, clinicalNotes: "",
+        name: pName.trim(),
+        cpf: pCpf.trim(),
+        dob: pDob,
+        gender: pGender,
+        phone: pPhone.trim(),
+        phone2: pPhone2.trim(),
+        phoneMother: pPhoneMother.trim(),
+        phoneFather: pPhoneFather.trim(),
+        email: pEmail.trim(),
+        medicalHistory,
+        clinicalNotes: "",
       });
       if (!res.ok || !res.paciente) {
         triggerAlert("Pacientes", res.mensagem ?? "Não foi possível cadastrar o paciente.");
@@ -2314,8 +2362,22 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
                     </select>
                   </div>
                   <div className="form-group col">
-                    <label htmlFor="patient-phone">Telefone/WhatsApp</label>
+                    <label htmlFor="patient-phone">Telefone/WhatsApp (1)</label>
                     <input type="tel" id="patient-phone" className="form-control" placeholder="Ex: (11) 99999-9999 (Opcional)" value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
+                  </div>
+                </div>
+                <div className="form-row">
+                  <div className="form-group col">
+                    <label htmlFor="patient-phone-2">Telefone/WhatsApp (2)</label>
+                    <input type="tel" id="patient-phone-2" className="form-control" placeholder="Ex: (11) 99999-9999 (Opcional)" value={pPhone2} onChange={(e) => setPPhone2(e.target.value)} />
+                  </div>
+                  <div className="form-group col">
+                    <label htmlFor="patient-phone-mother">Telefone/WhatsApp (Mãe)</label>
+                    <input type="tel" id="patient-phone-mother" className="form-control" placeholder="Ex: (11) 99999-9999 (Opcional)" value={pPhoneMother} onChange={(e) => setPPhoneMother(e.target.value)} />
+                  </div>
+                  <div className="form-group col">
+                    <label htmlFor="patient-phone-father">Telefone/WhatsApp (Pai)</label>
+                    <input type="tel" id="patient-phone-father" className="form-control" placeholder="Ex: (11) 99999-9999 (Opcional)" value={pPhoneFather} onChange={(e) => setPPhoneFather(e.target.value)} />
                   </div>
                 </div>
                 <div className="form-group">

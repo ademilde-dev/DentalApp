@@ -34,6 +34,9 @@ export interface Paciente {
   dob: string;
   gender: string;
   phone: string;
+  phone2?: string;
+  phoneMother?: string;
+  phoneFather?: string;
   email: string;
   medicalHistory: {
     allergies: string;
@@ -87,6 +90,9 @@ export function linhaParaPaciente(linha: LinhaPaciente): Paciente {
     dob: texto(ficha.data_nascimento),
     gender: texto(ficha.genero),
     phone: linha.telefone ?? '',
+    phone2: texto(ficha.telefone2),
+    phoneMother: texto(ficha.telefoneMae),
+    phoneFather: texto(ficha.telefonePai),
     email: texto(ficha.email),
     medicalHistory: {
       allergies: texto(alertas.alergias),
@@ -118,6 +124,9 @@ export function pacienteParaLinha(p: Omit<Paciente, 'id'> | Paciente): {
         cpf: p.cpf.trim(),
         data_nascimento: p.dob,
         genero: p.gender,
+        telefone2: (p.phone2 || '').trim(),
+        telefoneMae: (p.phoneMother || '').trim(),
+        telefonePai: (p.phoneFather || '').trim(),
         email: p.email.trim(),
         anamnese_observacoes: p.medicalHistory.notes.trim(),
         notas_clinicas: p.clinicalNotes,
