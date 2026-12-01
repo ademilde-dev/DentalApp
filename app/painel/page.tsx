@@ -193,12 +193,20 @@ const mockAppointments = [
   { id: "a4", patientId: "p1", dentist: "Dr. Carlos Silva", procedureId: "pr2", date: yesterday, time: "15:00", status: "completed" }
 ];
 
-const calculateAge = (dobStr: string) => {
-  if (!dobStr) return 0;
+const calcularIdade = (dobStr: string): number | null => {
+  if (!dobStr) return null;
   const dob = new Date(dobStr);
-  const diffMs = Date.now() - dob.getTime();
-  const ageDate = new Date(diffMs);
-  return Math.abs(ageDate.getUTCFullYear() - 1970);
+  if (isNaN(dob.getTime())) return null;
+  const hoje = new Date();
+  let idade = hoje.getFullYear() - dob.getFullYear();
+  const m = hoje.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && hoje.getDate() < dob.getDate())) idade--;
+  return idade;
+};
+
+const formatIdade = (idade: number | null): string => {
+  if (idade === null || idade === undefined) return "";
+  return idade === 1 ? "1 ano" : `${idade} anos`;
 };
 
 const formatDate = (dateStr: string) => {
@@ -663,7 +671,7 @@ export default function Page() {
 -----------------------------------------------------------
 **Nome Completo:** ${pat.name}
 **CPF:** ${pat.cpf || '-'}
-**Data de Nascimento:** ${formatDate(pat.dob)} (Idade: ${calculateAge(pat.dob)} anos)
+**Data de Nascimento:** ${formatDate(pat.dob)} ${formatIdade(calcularIdade(pat.dob)) ? `(Idade: ${formatIdade(calcularIdade(pat.dob))})` : ""}
 **Gênero:** ${pat.gender}
 **Contato Telefônico:** ${pat.phone}
 **E-mail:** ${pat.email}
@@ -2061,7 +2069,7 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
 
                           const patientSub = [
                             patient.gender || null,
-                            patient.dob ? `${calculateAge(patient.dob)} anos` : null
+                            patient.dob ? formatIdade(calcularIdade(patient.dob)) : null
                           ].filter(Boolean).join(" • ");
 
                           return (
@@ -2411,10 +2419,12 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
                     <label htmlFor="patient-name">Nome Completo *</label>
                     <input type="text" id="patient-name" className="form-control" required placeholder="Ex: João da Silva" value={pName} onChange={(e) => setPName(e.target.value)} />
                   </div>
-                  <div className="form-group col">
-                    <label htmlFor="patient-cpf">CPF</label>
-                    <input type="text" id="patient-cpf" className="form-control" placeholder="Ex: 000.000.000-00 (Opcional)" value={pCpf} onChange={(e) => setPCpf(e.target.value)} />
-                  </div>
+                  {pDob && calcularIdade(pDob) !== null ? (
+                    <div className="form-group col">
+                      <label htmlFor="patient-age">Idade</label>
+                      <div id="patient-age" className="form-control">{formatIdade(calcularIdade(pDob))}</div>
+                    </div>
+                  ) : null}
                 </div>
                 <div className="form-row">
                   <div className="form-group col">
@@ -2449,9 +2459,15 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
                     <input type="tel" id="patient-phone-father" className="form-control" ref={phoneFatherRef} placeholder="Ex: (31)99999-9999 (Opcional)" value={maskPhone(pPhoneFather)} onChange={onPhoneFatherChange} />
                   </div>
                 </div>
-                <div className="form-group">
-                  <label htmlFor="patient-email">E-mail</label>
-                  <input type="email" id="patient-email" className="form-control" placeholder="Ex: joao@email.com (Opcional)" value={pEmail} onChange={(e) => setPEmail(e.target.value)} />
+                <div className="form-row">
+                  <div className="form-group col">
+                    <label htmlFor="patient-email">E-mail</label>
+                    <input type="email" id="patient-email" className="form-control" placeholder="Ex: joao@email.com (Opcional)" value={pEmail} onChange={(e) => setPEmail(e.target.value)} />
+                  </div>
+                  <div className="form-group col">
+                    <label htmlFor="patient-cpf">CPF</label>
+                    <input type="text" id="patient-cpf" className="form-control" placeholder="Ex: 000.000.000-00 (Opcional)" value={pCpf} onChange={(e) => setPCpf(e.target.value)} />
+                  </div>
                 </div>
 
                 <h4 className="form-section-title margin-top">Ficha de Anamnese (Saúde Geral)</h4>
@@ -2684,7 +2700,7 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
                   <div className="profile-meta">
                     <h4 id="profile-patient-name">{viewingPatient.name}</h4>
                     <p className="text-muted">
-                      {viewingPatient.gender || "Gênero não informado"} — Nascimento: {viewingPatient.dob ? formatDate(viewingPatient.dob) : "Não informada"}{viewingPatient.dob ? ` (${calculateAge(viewingPatient.dob)} anos)` : ""}
+                      {viewingPatient.gender || "Gênero não informado"} — Nascimento: {viewingPatient.dob ? formatDate(viewingPatient.dob) : "Não informada"}{viewingPatient.dob ? ` (${formatIdade(calcularIdade(viewingPatient.dob))})` : ""}
                     </p>
                     <div className="profile-contact">
                       <span><CreditCard /> CPF: <span id="profile-patient-cpf">{viewingPatient.cpf || "Não informado"}</span></span>
