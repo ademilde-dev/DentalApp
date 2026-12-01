@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
@@ -208,6 +208,56 @@ const formatDate = (dateStr: string) => {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 };
 
+// ==========================================================================
+// UTILITÁRIO DE MÁSCARA DE TELEFONE (apenas dígitos no estado)
+// ==========================================================================
+// Remove tudo que não é dígito.
+const stripDigits = (value: string): string => value.replace(/\D/g, "");
+
+// Aplica máscara de telefone em tempo real:
+//  - até 10 dígitos: (DD)XXXX-XXXX  (ex.: (31)3785-6282)
+//  - 11 dígitos:     (DD)XXXXX-XXXX (ex.: (31)99159-3768)
+//  - limitar a 11 dígitos (DDD + 8 ou 9 dígitos)
+const maskPhone = (raw: string): string => {
+  const d = stripDigits(raw).slice(0, 11);
+  if (!d) return "";
+  if (d.length <= 2) return `(${d}`;
+  if (d.length <= 6) return `(${d.slice(0, 2)})${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)})${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)})${d.slice(2, 7)}-${d.slice(7)}`;
+};
+
+// Cria um handler de onChange que mantém apenas dígitos no estado,
+// exibe o valor com máscara e preserva o cursor (Backspace nunca trava).
+const makePhoneHandler = (
+  setValue: React.Dispatch<React.SetStateAction<string>>,
+  ref: React.RefObject<HTMLInputElement | null>
+) => (e: React.ChangeEvent<HTMLInputElement>) => {
+  const input = e.target as HTMLInputElement;
+  const start = input.selectionStart ?? 0;
+  const beforeDigits = stripDigits(input.value.slice(0, start)).length;
+  const raw = stripDigits(input.value).slice(0, 11);
+  setValue(raw);
+  requestAnimationFrame(() => {
+    const el = ref.current;
+    if (!el) return;
+    const masked = maskPhone(raw);
+    el.value = masked;
+    let pos = 0;
+    let seen = 0;
+    for (let i = 0; i < masked.length; i++) {
+      if (/\d/.test(masked[i])) {
+        seen++;
+        if (seen === beforeDigits) { pos = i + 1; break; }
+      }
+      pos = i + 1;
+    }
+    if (beforeDigits === 0) pos = 0;
+    else if (beforeDigits >= raw.length) pos = masked.length;
+    el.setSelectionRange(Math.min(pos, masked.length), Math.min(pos, masked.length));
+  });
+};
+
 // Safe storage wrapper that prevents crashes in cross-origin / sandboxed iframes
 const safeStorage = {
   getItem: (key: string): string | null => {
@@ -387,6 +437,18 @@ export default function Page() {
   const [pPhoneMother, setPPhoneMother] = useState("");
   const [pPhoneFather, setPPhoneFather] = useState("");
   const [pEmail, setPEmail] = useState("");
+
+  // Refs dos 4 inputs de telefone (preservação de cursor ao digitar/Backspace).
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const phone2Ref = useRef<HTMLInputElement>(null);
+  const phoneMotherRef = useRef<HTMLInputElement>(null);
+  const phoneFatherRef = useRef<HTMLInputElement>(null);
+
+  // Handlers de máscara de telefone (estado guarda apenas dígitos brutos).
+  const onPhoneChange = makePhoneHandler(setPPhone, phoneRef);
+  const onPhone2Change = makePhoneHandler(setPPhone2, phone2Ref);
+  const onPhoneMotherChange = makePhoneHandler(setPPhoneMother, phoneMotherRef);
+  const onPhoneFatherChange = makePhoneHandler(setPPhoneFather, phoneFatherRef);
   const [pAllergies, setPAllergies] = useState("");
   const [pHypertension, setPHypertension] = useState(false);
   const [pDiabetes, setPDiabetes] = useState(false);
@@ -999,10 +1061,10 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
       setPCpf(patientObj.cpf);
       setPDob(patientObj.dob);
       setPGender(patientObj.gender);
-      setPPhone(patientObj.phone);
-      setPPhone2(patientObj.phone2 || "");
-      setPPhoneMother(patientObj.phoneMother || "");
-      setPPhoneFather(patientObj.phoneFather || "");
+      setPPhone(stripDigits(patientObj.phone || ""));
+      setPPhone2(stripDigits(patientObj.phone2 || ""));
+      setPPhoneMother(stripDigits(patientObj.phoneMother || ""));
+      setPPhoneFather(stripDigits(patientObj.phoneFather || ""));
       setPEmail(patientObj.email);
       setPAllergies(patientObj.medicalHistory.allergies);
       setPHypertension(patientObj.medicalHistory.hypertension);
@@ -2370,21 +2432,21 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
                   </div>
                   <div className="form-group col">
                     <label htmlFor="patient-phone">Telefone/WhatsApp (1)</label>
-                    <input type="tel" id="patient-phone" className="form-control" placeholder="Ex: (11) 99999-9999 (Opcional)" value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
+                    <input type="tel" id="patient-phone" className="form-control" ref={phoneRef} placeholder="Ex: (31)99999-9999 (Opcional)" value={maskPhone(pPhone)} onChange={onPhoneChange} />
                   </div>
                 </div>
                 <div className="form-row">
                   <div className="form-group col">
                     <label htmlFor="patient-phone-2">Telefone/WhatsApp (2)</label>
-                    <input type="tel" id="patient-phone-2" className="form-control" placeholder="Ex: (11) 99999-9999 (Opcional)" value={pPhone2} onChange={(e) => setPPhone2(e.target.value)} />
+                    <input type="tel" id="patient-phone-2" className="form-control" ref={phone2Ref} placeholder="Ex: (31)99999-9999 (Opcional)" value={maskPhone(pPhone2)} onChange={onPhone2Change} />
                   </div>
                   <div className="form-group col">
                     <label htmlFor="patient-phone-mother">Telefone/WhatsApp (Mãe)</label>
-                    <input type="tel" id="patient-phone-mother" className="form-control" placeholder="Ex: (11) 99999-9999 (Opcional)" value={pPhoneMother} onChange={(e) => setPPhoneMother(e.target.value)} />
+                    <input type="tel" id="patient-phone-mother" className="form-control" ref={phoneMotherRef} placeholder="Ex: (31)99999-9999 (Opcional)" value={maskPhone(pPhoneMother)} onChange={onPhoneMotherChange} />
                   </div>
                   <div className="form-group col">
                     <label htmlFor="patient-phone-father">Telefone/WhatsApp (Pai)</label>
-                    <input type="tel" id="patient-phone-father" className="form-control" placeholder="Ex: (11) 99999-9999 (Opcional)" value={pPhoneFather} onChange={(e) => setPPhoneFather(e.target.value)} />
+                    <input type="tel" id="patient-phone-father" className="form-control" ref={phoneFatherRef} placeholder="Ex: (31)99999-9999 (Opcional)" value={maskPhone(pPhoneFather)} onChange={onPhoneFatherChange} />
                   </div>
                 </div>
                 <div className="form-group">
