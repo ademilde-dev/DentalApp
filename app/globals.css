@@ -785,6 +785,13 @@ body.light-mode .alert-item-text h4 {
     box-shadow: 0 0 0 3px var(--color-primary-translucent);
 }
 
+.patients-count {
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    font-weight: 500;
+}
+
 .form-select {
     padding: 0.75rem 2rem 0.75rem 1rem;
     background: var(--bg-input);

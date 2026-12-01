@@ -1917,6 +1917,13 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
                 <input type="text" id="patients-search-input" placeholder="Buscar pacientes por nome, CPF ou e-mail..." value={patientsSearchInput} onChange={(e) => setPatientsSearchInput(e.target.value)} />
               </div>
               {!modoDemoAtivo() && (
+                <span className="patients-count">
+                  {pacientesCarregando
+                    ? "Carregando..."
+                    : `${patients.length} Paciente${patients.length !== 1 ? "s" : ""} Cadastrado${patients.length !== 1 ? "s" : ""}`}
+                </span>
+              )}
+              {!modoDemoAtivo() && (
                 <button className="btn btn-secondary btn-sm" onClick={() => void recarregarPacientes()} disabled={pacientesCarregando} title="Recarregar fichas de public.pacientes">
                   <RefreshCw /> <span>{pacientesCarregando ? "Carregando..." : "Recarregar"}</span>
                 </button>
