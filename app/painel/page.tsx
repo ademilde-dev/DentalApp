@@ -1599,6 +1599,15 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
             <Cloud />
             <span>Nuvem & Backup</span>
           </button>
+          {perfil?.role === 'admin' && (
+            <button
+              className={`nav-item ${activeTab === 'admin' ? 'active' : ''}`}
+              onClick={() => router.push('/admin')}
+            >
+              <ShieldCheck />
+              <span>Área do Administrador</span>
+            </button>
+          )}
         </nav>
 
         <div className="sidebar-footer">

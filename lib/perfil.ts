@@ -9,7 +9,7 @@ import { supabase, isSupabaseConfigured } from './supabase';
  * de mostrar qualquer tela interna, em vez de exibir um painel vazio.
  */
 
-export type Papel = 'recepcionista' | 'dentista';
+export type Papel = 'recepcionista' | 'dentista' | 'admin';
 
 export interface Perfil {
   user_id: string;
@@ -24,6 +24,7 @@ export type ResultadoPerfil =
 
 /** Rótulo amigável do papel, para exibir na interface. */
 export function rotuloPapel(role: Papel): string {
+  if (role === 'admin') return 'Administrador';
   return role === 'dentista' ? 'Dentista' : 'Recepção';
 }
 
