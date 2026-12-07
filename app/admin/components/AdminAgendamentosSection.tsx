@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Calendar, Search } from 'lucide-react';
-import { carregarConsultas, type ConsultaAgenda } from '@/lib/consultas';
+import { carregarConsultas, type ConsultaAgenda, excluirConsulta } from '@/lib/consultas';
 
 export default function AdminAgendamentosSection() {
   const [consultas, setConsultas] = useState<ConsultaAgenda[]>([]);
@@ -10,6 +10,7 @@ export default function AdminAgendamentosSection() {
   const [erro, setErro] = useState<string | null>(null);
   const [busca, setBusca] = useState<string>('');
   const [statusFiltro, setStatusFiltro] = useState<string>('todos');
+  const [excluindoId, setExcluindoId] = useState<string | null>(null);
 
   useEffect(() => {
     carregar();
@@ -24,6 +25,23 @@ export default function AdminAgendamentosSection() {
       setErro(res.mensagem ?? 'Erro ao carregar agendamentos');
     }
     setCarregando(false);
+  }
+
+  async function confirmarExclusaoConsulta(id: string, pacienteNome: string | null) {
+    if (
+      !window.confirm(
+        `Tem certeza de que deseja excluir definitivamente o agendamento de "${pacienteNome ?? '(sem nome)'}"? Esta ação não pode ser desfeita.`,
+      )
+    )
+      return;
+    setExcluindoId(id);
+    const res = await excluirConsulta(id);
+    setExcluindoId(null);
+    if (res.ok) {
+      setConsultas(consultas.filter((c) => c.id !== id));
+    } else {
+      alert(res.mensagem ?? 'Não foi possível excluir o agendamento.');
+    }
   }
 
   const filtrados = consultas.filter((c) => {
@@ -107,6 +125,22 @@ export default function AdminAgendamentosSection() {
                 </td>
                 <td style={{ padding: '0.75rem' }}>
                   <button onClick={() => alert(`Edição de agendamento: ${c.pacienteNome} — ${c.date} ${c.time}. Use o modal de agendamento do painel para editar detalhes.`)} style={{ padding: '0.25rem 0.6rem', fontSize: '0.75rem', background: '#2563eb', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Editar</button>
+                  <button
+                    onClick={() => confirmarExclusaoConsulta(c.id, c.pacienteNome)}
+                    disabled={excluindoId === c.id}
+                    style={{
+                      padding: '0.25rem 0.6rem',
+                      fontSize: '0.75rem',
+                      background: '#dc2626',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: '4px',
+                      cursor: 'pointer',
+                      marginLeft: '0.25rem',
+                    }}
+                  >
+                    {excluindoId === c.id ? 'Excluindo...' : 'Excluir'}
+                  </button>
                 </td>
               </tr>
             ))}

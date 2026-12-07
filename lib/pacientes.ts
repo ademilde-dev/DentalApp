@@ -253,6 +253,32 @@ export async function excluirPaciente(pacienteId: string): Promise<ResultadoEscr
   return { ok: true, paciente: null, semPermissao: false, mensagem: null };
 }
 
+/** Exclusão definitiva de um paciente (apenas administrador). Remove também as
+ *  consultas e retornos vinculados via ON DELETE CASCADE em public.consultas e
+ *  public.retornos. */
+export async function excluirPacienteAdmin(
+  pacienteId: string
+): Promise<ResultadoEscritaPaciente> {
+  const { error } = await supabase.rpc('fn_admin_excluir_paciente', {
+    p_paciente_id: pacienteId,
+  });
+
+  if (error) {
+    const semPermissao =
+      error.code === '42501' ||
+      /permission denied|row-level security|Apenas administradores/i.test(error.message || '');
+    return {
+      ok: false,
+      paciente: null,
+      semPermissao,
+      mensagem: semPermissao
+        ? 'Seu perfil não tem permissão para excluir pacientes (apenas Administrador).'
+        : `Não foi possível excluir o paciente: ${error.message}`,
+    };
+  }
+  return { ok: true, paciente: null, semPermissao: false, mensagem: null };
+}
+
 /** Migracao do cache legado (`of_patients`, formato da UI) para o Supabase, uma ficha por vez. */
 export async function importarPacientesLocais(
   fichas: Paciente[]

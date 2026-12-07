@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { User, Search } from 'lucide-react';
-import { carregarPacientes, type Paciente } from '@/lib/pacientes';
+import { carregarPacientes, type Paciente, excluirPacienteAdmin } from '@/lib/pacientes';
 import { atualizarPaciente } from '@/lib/pacientes';
 
 export default function AdminPacientesSection() {
@@ -12,6 +12,7 @@ export default function AdminPacientesSection() {
   const [busca, setBusca] = useState<string>('');
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [salvando, setSalvando] = useState<string | null>(null);
+  const [excluindoId, setExcluindoId] = useState<string | null>(null);
   const [editData, setEditData] = useState<{ name: string; cpf: string; dob: string; gender: string; phone: string; email: string } | null>(null);
 
   useEffect(() => {
@@ -77,6 +78,23 @@ export default function AdminPacientesSection() {
       alert(res.mensagem);
     }
   }
+
+  async function confirmarExclusaoPaciente(id: string, name: string) {
+    if (
+      !window.confirm(
+        `Tem certeza de que deseja excluir definitivamente o paciente "${name}"? Esta ação remove também as consultas e retornos vinculados e não pode ser desfeita.`,
+      )
+    )
+      return;
+    setExcluindoId(id);
+    const res = await excluirPacienteAdmin(id);
+    setExcluindoId(null);
+    if (res.ok) {
+      setPacientes(pacientes.filter((p) => p.id !== id));
+    } else {
+      alert(res.mensagem ?? 'Não foi possível excluir o paciente.');
+    }
+  }
   if (carregando) return <div style={{ color: '#0f172a' }}>Carregando pacientes...</div>;
   if (erro) return <div style={{ color: '#dc2626' }}>{erro}</div>;
 
@@ -132,6 +150,24 @@ export default function AdminPacientesSection() {
                       </div>
                     ) : (
                       <button onClick={() => abrirEdicao(p)} style={{ padding: '0.25rem 0.6rem', fontSize: '0.75rem', background: '#2563eb', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Editar</button>
+                    )}
+                    {!salvando && !isEdit && (
+                      <button
+                        onClick={() => confirmarExclusaoPaciente(p.id, p.name)}
+                        disabled={excluindoId === p.id}
+                        style={{
+                          padding: '0.25rem 0.6rem',
+                          fontSize: '0.75rem',
+                          background: '#dc2626',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: '4px',
+                          cursor: 'pointer',
+                          marginLeft: '0.25rem',
+                        }}
+                      >
+                        {excluindoId === p.id ? 'Excluindo...' : 'Excluir'}
+                      </button>
                     )}
                   </td>
                 </tr>

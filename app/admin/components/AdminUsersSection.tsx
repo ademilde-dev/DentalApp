@@ -101,7 +101,7 @@ export default function AdminUsersSection() {
               return (
                 <tr key={u.user_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                   <td style={{ padding: '0.75rem', color: '#0f172a' }}>{u.email}</td>
-                  <td style={{ padding: '0.75rem' }}>
+                  <td style={{ padding: '0.75rem', color: '#0f172a' }}>
                     {isEdit ? (
                       <input type="text" value={u.nome_completo ?? ''} onChange={(e) => setEditando({ ...editando!, nome_completo: e.target.value })} style={{ padding: '0.25rem', fontSize: '0.85rem', color: '#0f172a' }} />
                     ) : (

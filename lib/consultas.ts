@@ -294,6 +294,38 @@ export async function atualizarConsulta(id: string, nova: NovaConsulta): Promise
   return { ok: true, consulta: linhaParaConsultaAgenda(data[0] as unknown as LinhaConsultaBanco), semPermissao: false, mensagem: null };
 }
 
+/** Resultado da exclusão administrativa de uma consulta. */
+export interface ResultadoExclusaoConsulta {
+  ok: boolean;
+  /** true quando a exclusão foi barrada por falta de papel de administrador. */
+  semPermissao: boolean;
+  mensagem: string | null;
+}
+
+/** Exclusão definitiva de uma consulta (apenas administrador). Remove também os
+ *  retornos vinculados via ON DELETE CASCADE em public.retornos. */
+export async function excluirConsulta(
+  consultaId: string
+): Promise<ResultadoExclusaoConsulta> {
+  const { error } = await supabase.rpc('fn_admin_excluir_consulta', {
+    p_consulta_id: consultaId,
+  });
+
+  if (error) {
+    const semPermissao =
+      error.code === '42501' ||
+      /permission denied|row-level security|Apenas administradores/i.test(error.message || '');
+    return {
+      ok: false,
+      semPermissao,
+      mensagem: semPermissao
+        ? 'Seu perfil não tem permissão para excluir esta consulta (apenas Administrador).'
+        : `Não foi possível excluir a consulta: ${error.message}`,
+    };
+  }
+  return { ok: true, semPermissao: false, mensagem: null };
+}
+
 function erroSemPermissaoConsulta(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
   return error.code === '42501' || /permission denied|row-level security/i.test(error.message || '');
