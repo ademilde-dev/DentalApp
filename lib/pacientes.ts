@@ -216,6 +216,78 @@ export async function contarConsultasDoPaciente(pacienteId: string): Promise<{ t
   return { total: count ?? 0, erro: null };
 }
 
+// ============================================================================
+// RETORNOS PREVENTIVOS (recall)
+// ----------------------------------------------------------------------------
+// Consulta public.retornos (criado na migração 0001) para listar retornos
+// pendentes que estão vencidos ou vencem nos próximos 30 dias, trazendo os
+// dados do paciente para o card de alertas do painel.
+// ============================================================================
+
+export interface RetornoPreventivo {
+  id: string;
+  pacienteId: string;
+  pacienteNome: string;
+  pacienteTelefone: string | null;
+  consultaOrigemId: string | null;
+  elegivelApos: string; // 'YYYY-MM-DD'
+  status: string;
+  /** Dias de atraso (0 se ainda não venceu). */
+  diasAtraso: number;
+}
+
+export interface RetornosPreventivosResultado {
+  ok: boolean;
+  retornos: RetornoPreventivo[];
+  mensagem: string | null;
+}
+
+/**
+ * Lista retornos pendentes com `elegivel_apos` <= hoje + 30 dias (vencidos ou
+ * previstos nos próximos 30 dias), ordenados por data de elegibilidade.
+ */
+export async function carregarRetornosPreventivos(): Promise<RetornosPreventivosResultado> {
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  const limite = new Date(hoje);
+  limite.setDate(limite.getDate() + 30);
+  const limiteStr = limite.toISOString().split('T')[0];
+
+  const { data, error } = await supabase
+    .from('retornos')
+    .select(
+      `id, paciente_id, consulta_origem_id, elegivel_apos, status,
+       pacientes(id, nome, telefone)`
+    )
+    .eq('status', 'pendente')
+    .lte('elegivel_apos', limiteStr)
+    .order('elegivel_apos');
+
+  if (error) {
+    return { ok: false, retornos: [], mensagem: `Não foi possível carregar os retornos: ${error.message}` };
+  }
+
+  const retornos: RetornoPreventivo[] = (data ?? []).map((r: any) => {
+    const elegivel = new Date(r.elegivel_apos);
+    const diasAtraso = Math.max(
+      0,
+      Math.ceil((hoje.getTime() - elegivel.getTime()) / (1000 * 60 * 60 * 24))
+    );
+    return {
+      id: r.id,
+      pacienteId: r.paciente_id,
+      pacienteNome: r.pacientes?.nome ?? '(sem nome)',
+      pacienteTelefone: r.pacientes?.telefone ?? null,
+      consultaOrigemId: r.consulta_origem_id,
+      elegivelApos: r.elegivel_apos,
+      status: r.status,
+      diasAtraso,
+    };
+  });
+
+  return { ok: true, retornos, mensagem: null };
+}
+
 export async function excluirPaciente(pacienteId: string): Promise<ResultadoEscritaPaciente> {
   const vinculo = await contarConsultasDoPaciente(pacienteId);
   if (vinculo.erro) {

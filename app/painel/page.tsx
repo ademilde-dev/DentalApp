@@ -89,7 +89,9 @@ import {
   atualizarPaciente,
   excluirPaciente,
   importarPacientesLocais,
+  carregarRetornosPreventivos,
   type Paciente,
+  type RetornoPreventivo,
 } from '../../lib/pacientes';
 import {
   marcarStatusConsulta,
@@ -108,6 +110,13 @@ import {
   excluirProcedimento,
   type Procedimento,
 } from '../../lib/procedimentos';
+import {
+  normalizarTelefoneBR,
+  linkConfirmacaoConsulta,
+  linkLembreteRetorno,
+  mensagemConfirmacaoConsulta,
+  mensagemLembreteRetorno,
+} from '../../lib/whatsapp';
 
 // ==========================================================================
 // DADOS MOCKADOS INICIAIS
@@ -319,6 +328,11 @@ export default function Page() {
   // Cache legado do navegador: alguma ficha ainda nao migrada existe?
   const [pacientesLegados, setPacientesLegados] = useState<Paciente[]>([]);
   const [migrandoPacientes, setMigrandoPacientes] = useState<boolean>(false);
+
+  // Alertas de retorno preventivo (recall)
+  const [retornosPreventivos, setRetornosPreventivos] = useState<RetornoPreventivo[]>([]);
+  const [retornosCarregando, setRetornosCarregando] = useState<boolean>(false);
+  const [retornosErro, setRetornosErro] = useState<string | null>(null);
 
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [liveDateTime, setLiveDateTime] = useState<Date | null>(null);
@@ -865,11 +879,12 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
       }
 
       setPacientesCarregando(true);
-      const [resPacientes, resConsultas, resProcedimentos, resDentistas] = await Promise.all([
+      const [resPacientes, resConsultas, resProcedimentos, resDentistas, resRetornos] = await Promise.all([
         carregarPacientes(),
         carregarConsultas(),
         carregarProcedimentos(),
         carregarDentistas(),
+        carregarRetornosPreventivos(),
       ]);
       if (cancelado) return;
 
@@ -884,6 +899,14 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
       if (resConsultas.ok) setAppointments(resConsultas.consultas);
       if (resProcedimentos.ok) setProcedures(resProcedimentos.procedimentos);
       if (resDentistas.ok) setDentistasDisponiveis(resDentistas.dentistas);
+
+      if (resRetornos.ok) {
+        setRetornosPreventivos(resRetornos.retornos);
+        setRetornosErro(null);
+      } else {
+        setRetornosPreventivos([]);
+        setRetornosErro(resRetornos.mensagem);
+      }
 
       // Migração assistida: há fichas só no navegador? Oferece 1 clique.
       try {
@@ -1496,6 +1519,26 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
     );
   };
   
+  /** Marca rapidamente uma consulta como Confirmada (usada na listagem do dia). */
+  const confirmarConsultaRapido = async (id: string) => {
+    // Demonstração: local (7B).
+    if (modoDemoAtivo()) {
+      setAppointments(prev =>
+        prev.map(a => (a.id === id ? { ...a, status: 'confirmed' } : a))
+      );
+      saveData('of_appointments', appointments);
+      return;
+    }
+    // Sessão real: confirma via marcarStatusConsulta.
+    const res = await marcarStatusConsulta(id, 'confirmada');
+    if (!res.ok) {
+      triggerAlert('Consultas', res.mensagem ?? 'Não foi possível confirmar a consulta.');
+      return;
+    }
+    await recarregarConsultas();
+    setVersaoPainel(v => v + 1);
+  };
+
   /** Releitura silenciosa das consultas (atualiza o estado da agenda). */
   const recarregarConsultas = async (): Promise<boolean> => {
     const r = await carregarConsultas();
@@ -1876,6 +1919,79 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
                 </div>
               </div>
             </div>
+
+            {/* Card Alertas de Retorno Preventivo (Recall) */}
+            <div className="card medical-alerts-card" style={{ marginTop: "1rem" }}>
+              <h2 className="card-title"><CalendarCheck className="text-blue" /> Alertas de Retorno Preventivo</h2>
+              <p className="text-muted" style={{ fontSize: "0.85rem", marginBottom: "1rem" }}>
+                Retornos vencidos ou previstos para os próximos 30 dias.
+              </p>
+              {retornosCarregando && !modoDemoAtivo() ? (
+                <div className="empty-state" style={{ padding: "2.5rem 0" }}>
+                  <RefreshCw className="empty-icon animate-spin" /> <p>Carregando retornos...</p>
+                </div>
+              ) : retornosErro && !modoDemoAtivo() ? (
+                <div className="empty-state" style={{ padding: "2.5rem 0" }}>
+                  <AlertTriangle className="empty-icon text-red" /> <p style={{ color: "var(--danger, #ef4444)" }}>{retornosErro}</p>
+                </div>
+              ) : retornosPreventivos.length === 0 ? (
+                <div className="empty-state" style={{ padding: "2.5rem 0" }}>
+                  <ShieldCheck className="empty-icon text-green" style={{ width: "40px", height: "40px" }} />
+                  <p style={{ fontSize: "0.9rem" }}>Sem retornos preventivos vencidos ou previstos para os próximos 30 dias.</p>
+                </div>
+              ) : (
+                <div id="retornos-preventivos-list" className="alerts-list">
+                  {retornosPreventivos.map(r => {
+                    const paciente = patients.find(p => p.id === r.pacienteId);
+                    const vencido = r.diasAtraso > 0;
+                    return (
+                      <div key={r.id} className="alert-item" style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+                          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>{r.pacienteNome}</h4>
+                          <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--text-muted, #64748b)" }}>
+                            {vencido ? `Vencido há ${r.diasAtraso} dia(s)` : `Vence em ${30 - r.diasAtraso} dia(s)`} • Elegível após: {r.elegivelApos.split('-').reverse().join('/')}
+                          </p>
+                        </div>
+                        <div style={{ display: "flex", gap: "0.4rem", flex: 1, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                          {r.pacienteTelefone ? (
+                            <a
+                              href={linkLembreteRetorno({
+                                telefone: r.pacienteTelefone,
+                                pacienteNome: r.pacienteNome,
+                                procedimento: paciente ? undefined : undefined,
+                                diasAtraso: r.diasAtraso,
+                              })}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn btn-icon btn-sm whatsapp-btn"
+                              title="Enviar lembrete via WhatsApp"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Phone />
+                            </a>
+                          ) : (
+                            <span className="btn btn-icon btn-sm text-muted" title="Paciente sem telefone" style={{ cursor: "default" }}>
+                              <Phone style={{ opacity: 0.4 }} />
+                            </span>
+                          )}
+                          <button
+                            className="btn btn-icon btn-sm text-blue"
+                            title="Agendar consulta para este paciente"
+                            onClick={() => {
+                              setActiveTab('agenda');
+                              setSelectedDateStr(today);
+                              openAppointmentModal(today, { ...(paciente || {}), id: r.pacienteId, patientId: r.pacienteId });
+                            }}
+                          >
+                            <CalendarPlus />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </section>
 
           {/* 2. ABA AGENDA & CALENDÁRIO */}
@@ -1976,8 +2092,101 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
                             </div>
                           </div>
                           <div className="action-buttons">
-                            <button className="btn btn-icon btn-sm edit-app-btn" title="Editar agendamento" onClick={() => openAppointmentModal(null, app)}><Edit2 /></button>
-                            <button className="btn btn-icon btn-sm text-red delete-app-btn" title="Remover agendamento" onClick={() => handleDeleteAppointment(app.id)}><Trash2 /></button>
+                            {app.status === 'scheduled' && (
+                              <>
+                                {patient && patient.phone ? (
+                                  <>
+                                    <a
+                                      href={linkConfirmacaoConsulta({
+                                        telefone: patient.phone,
+                                        pacienteNome: patient.name,
+                                        data: app.date,
+                                        hora: app.time,
+                                        dentista: app.dentist,
+                                        procedimento: proc ? proc.name : 'Procedimento Geral',
+                                      })}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="btn btn-icon btn-sm whatsapp-btn"
+                                      title="Confirmar via WhatsApp"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <Phone />
+                                    </a>
+                                    <button
+                                      className="btn btn-icon btn-sm text-blue confirm-app-btn"
+                                      title="Marcar como confirmada"
+                                      onClick={() => confirmarConsultaRapido(app.id)}
+                                    >
+                                      <Check size={14} />
+                                    </button>
+                                  </>
+                                ) : (
+                                  <span
+                                    className="btn btn-icon btn-sm text-muted"
+                                    title="Paciente sem telefone cadastrado"
+                                    style={{ cursor: 'default' }}
+                                  >
+                                    <Phone style={{ opacity: 0.4 }} />
+                                  </span>
+                                )}
+                                <button
+                                  className="btn btn-icon btn-sm text-red delete-app-btn"
+                                  title="Remover agendamento"
+                                  onClick={() => handleDeleteAppointment(app.id)}
+                                >
+                                  <Trash2 />
+                                </button>
+                              </>
+                            )}
+                            {app.status !== 'scheduled' && (
+                              <>
+                                {patient && patient.phone && app.status === 'canceled' ? (
+                                    <a
+                                      href={linkConfirmacaoConsulta({
+                                        telefone: patient.phone,
+                                        pacienteNome: patient.name,
+                                        data: app.date,
+                                        hora: app.time,
+                                        dentista: app.dentist,
+                                        procedimento: proc ? proc.name : 'Procedimento Geral',
+                                      })}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="btn btn-icon btn-sm whatsapp-btn"
+                                      title="Reagendar via WhatsApp"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <Phone />
+                                    </a>
+                                ) : null}
+                                <button
+                                  className="btn btn-icon btn-sm edit-app-btn"
+                                  title="Editar agendamento"
+                                  onClick={() => openAppointmentModal(null, app)}
+                                >
+                                  <Edit2 />
+                                </button>
+                              </>
+                            )}
+                            {app.status === 'scheduled' && !patient && (
+                              <>
+                                <button
+                                  className="btn btn-icon btn-sm edit-app-btn"
+                                  title="Editar agendamento"
+                                  onClick={() => openAppointmentModal(null, app)}
+                                >
+                                  <Edit2 />
+                                </button>
+                                <button
+                                  className="btn btn-icon btn-sm text-red delete-app-btn"
+                                  title="Remover agendamento"
+                                  onClick={() => handleDeleteAppointment(app.id)}
+                                >
+                                  <Trash2 />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </div>
                       );
