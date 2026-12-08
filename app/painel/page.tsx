@@ -2130,6 +2130,13 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
                                     <Phone style={{ opacity: 0.4 }} />
                                   </span>
                                 )}
+                      <button
+                        className="btn btn-icon btn-sm edit-app-btn"
+                        title="Editar agendamento"
+                        onClick={() => openAppointmentModal(null, app)}
+                      >
+                        <Edit2 />
+                      </button>
                                 <button
                                   className="btn btn-icon btn-sm text-red delete-app-btn"
                                   title="Remover agendamento"
@@ -2141,6 +2148,15 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
                             )}
                             {app.status !== 'scheduled' && (
                               <>
+                      {(app.status === 'confirmed' || app.status === 'completed') && (
+                        <button
+                          className="btn btn-icon btn-sm edit-app-btn"
+                          title="Editar agendamento"
+                          onClick={() => openAppointmentModal(null, app)}
+                        >
+                          <Edit2 />
+                        </button>
+                      )}
                                 {patient && patient.phone && app.status === 'canceled' ? (
                                     <a
                                       href={linkConfirmacaoConsulta({
@@ -2160,24 +2176,10 @@ ${patientApps.length === 0 ? '- Nenhuma consulta programada ou realizada para es
                                       <Phone />
                                     </a>
                                 ) : null}
-                                <button
-                                  className="btn btn-icon btn-sm edit-app-btn"
-                                  title="Editar agendamento"
-                                  onClick={() => openAppointmentModal(null, app)}
-                                >
-                                  <Edit2 />
-                                </button>
                               </>
                             )}
                             {app.status === 'scheduled' && !patient && (
                               <>
-                                <button
-                                  className="btn btn-icon btn-sm edit-app-btn"
-                                  title="Editar agendamento"
-                                  onClick={() => openAppointmentModal(null, app)}
-                                >
-                                  <Edit2 />
-                                </button>
                                 <button
                                   className="btn btn-icon btn-sm text-red delete-app-btn"
                                   title="Remover agendamento"

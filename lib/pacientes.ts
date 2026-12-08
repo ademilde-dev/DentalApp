@@ -351,6 +351,136 @@ export async function excluirPacienteAdmin(
   return { ok: true, paciente: null, semPermissao: false, mensagem: null };
 }
 
+/** Busca o retorno preventivo vinculado a uma consulta de origem. */
+export async function buscarRetornoPorConsulta(
+  consultaOrigemId: string
+): Promise<{
+  ok: boolean;
+  retorno: { id: string; elegivel_apos: string; status: string } | null;
+  mensagem: string | null;
+}> {
+  const { data, error } = await supabase
+    .from('retornos')
+    .select('id, elegivel_apos, status')
+    .eq('consulta_origem_id', consultaOrigemId)
+    .maybeSingle();
+
+  if (error) {
+    return { ok: false, retorno: null, mensagem: `Não foi possível buscar o retorno: ${error.message}` };
+  }
+  return { ok: true, retorno: data ?? null, mensagem: null };
+}
+
+/** Cria ou atualiza um retorno preventivo para uma consulta de origem.
+ *
+ * Estratégia para evitar duplicidade com o trigger `fn_gerenciar_retorno()`:
+ * 1. Remove qualquer retorno existente para a mesma `consulta_origem_id`;
+ * 2. Se `elegivelApos` for null (opcao "Sem retorno"), apenas removeu e retorna;
+ * 3. Insere o novo retorno com status 'pendente'.
+ *
+ * Assim nunca ficam duas linhas para a mesma consulta de origem.
+ */
+export async function criarOuAtualizarRetornoPreventivo(params: {
+  pacienteId: string;
+  consultaOrigemId: string | null;
+  elegivelApos: string | null; // null = remove retorno existente (Sem retorno)
+}): Promise<ResultadoEscritaPaciente> {
+  // 1. Remove retorno existente para esta consulta_origem_id (evita duplicidade)
+  if (params.consultaOrigemId) {
+    const { error: delError } = await supabase
+      .from('retornos')
+      .delete()
+      .eq('consulta_origem_id', params.consultaOrigemId);
+    if (delError) {
+      const semPermissao = erroSemPermissao(delError);
+      return {
+        ok: false,
+        paciente: null,
+        semPermissao,
+        mensagem: semPermissao
+          ? 'Seu perfil não tem permissão para remover retornos preventivos.'
+          : `Não foi possível remover o retorno existente: ${delError.message}`,
+      };
+    }
+  }
+
+  // 2. Sem retorno: apenas removeu (ja feito acima)
+  if (!params.elegivelApos) {
+    return { ok: true, paciente: null, semPermissao: false, mensagem: null };
+  }
+
+  // 3. Insere o novo retorno com o prazo escolhido pelo usuario
+    const { error } = await supabase
+      .from('retornos')
+      .insert({
+        paciente_id: params.pacienteId,
+        consulta_origem_id: params.consultaOrigemId,
+        elegivel_apos: params.elegivelApos,
+        status: 'pendente',
+      });
+
+    if (error) {
+      const semPermissao = erroSemPermissao(error);
+      const isDuplicatePending =
+        error.code === '23505' ||
+        error.message?.includes('retornos_paciente_pendente_uidx');
+
+      if (!semPermissao && isDuplicatePending) {
+        const { error: updateError } = await supabase
+          .from('retornos')
+          .update({
+            consulta_origem_id: params.consultaOrigemId,
+            elegivel_apos: params.elegivelApos,
+            atualizado_em: new Date().toISOString(),
+          })
+          .eq('paciente_id', params.pacienteId)
+          .eq('status', 'pendente');
+
+        if (!updateError) {
+          return { ok: true, paciente: null, semPermissao: false, mensagem: null };
+        }
+      }
+
+      return {
+        ok: false,
+        paciente: null,
+        semPermissao,
+        mensagem: semPermissao
+          ? 'Seu perfil não tem permissão para criar retornos preventivos.'
+          : 'Não foi possível atualizar o retorno preventivo do paciente. Tente novamente.',
+      };
+    }
+  return { ok: true, paciente: null, semPermissao: false, mensagem: null };
+}
+
+/** Atualiza o status de um retorno preventivo (ex.: 'reagendado' quando o
+ *  usuario agendar uma nova consulta a partir do card de alertas). */
+export async function atualizarStatusRetorno(
+  retornoId: string,
+  novoStatus: 'pendente' | 'contatado' | 'reagendado' | 'sem_interesse'
+): Promise<ResultadoEscritaPaciente> {
+  const { error } = await supabase
+    .from('retornos')
+    .update({
+      status: novoStatus,
+      atualizado_em: new Date().toISOString(),
+    })
+    .eq('id', retornoId);
+
+  if (error) {
+    const semPermissao = erroSemPermissao(error);
+    return {
+      ok: false,
+      paciente: null,
+      semPermissao,
+      mensagem: semPermissao
+        ? 'Seu perfil não tem permissão para atualizar este retorno.'
+        : `Não foi possível atualizar o retorno: ${error.message}`,
+    };
+  }
+  return { ok: true, paciente: null, semPermissao: false, mensagem: null };
+}
+
 /** Migracao do cache legado (`of_patients`, formato da UI) para o Supabase, uma ficha por vez. */
 export async function importarPacientesLocais(
   fichas: Paciente[]
